@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
@@ -410,8 +411,8 @@ class _PantallaContenidoState extends State<PantallaContenido> {
               context,
               MaterialPageRoute(
                 builder: (_) => PantallaReproductor(
-                  titulo: item.nombre,
-                  url: item.url,
+                  lista: lista,
+                  indiceInicial: index,
                   esEnVivo: esEnVivo,
                 ),
               ),
@@ -520,8 +521,8 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => PantallaReproductor(
-                                  titulo: ep.nombre,
-                                  url: ep.url,
+                                  lista: _episodios,
+                                  indiceInicial: index,
                                   esEnVivo: false,
                                 ),
                               ),
@@ -535,14 +536,14 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
 }
 
 class PantallaReproductor extends StatefulWidget {
-  final String titulo;
-  final String url;
+  final List<ElementoStream> lista;
+  final int indiceInicial;
   final bool esEnVivo;
 
   const PantallaReproductor({
     super.key,
-    required this.titulo,
-    required this.url,
+    required this.lista,
+    required this.indiceInicial,
     this.esEnVivo = false,
   });
 
@@ -551,23 +552,94 @@ class PantallaReproductor extends StatefulWidget {
 }
 
 class _PantallaReproductorState extends State<PantallaReproductor> {
-  late VideoPlayerController _controller;
+  VideoPlayerController? _controller;
+  late int _indiceActual;
   bool _inicializado = false;
+  bool _mostrarControles = true;
+  bool _llenarPantalla = false;
   String? _errorVideo;
+
+  ElementoStream get _actual => widget.lista[_indiceActual];
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..addListener(_actualizarUI)
-      ..initialize().then((_) {
-        if (!mounted) return;
-        setState(() => _inicializado = true);
-        _controller.play();
-      }).catchError((e) {
-        if (!mounted) return;
-        setState(() => _errorVideo = 'Error al reproducir: $e');
-      });
+    _indiceActual = widget.indiceInicial;
+    // Oculta la barra de estado y navegación del sistema para más espacio
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _cargarStream(_indiceActual);
+  }
+
+  Future<void> _cargarStream(int nuevoIndice) async {
+    final anterior = _controller;
+    anterior?.removeListener(_actualizarUI);
+
+    setState(() {
+      _indiceActual = nuevoIndice;
+      _inicializado = false;
+      _errorVideo = null;
+    });
+
+    await anterior?.dispose();
+
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(widget.lista[nuevoIndice].url),
+    );
+    _controller = controller;
+    controller.addListener(_actualizarUI);
+
+    try {
+      await controller.initialize();
+      if (!mounted) return;
+      setState(() => _inicializado = true);
+      await controller.play();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorVideo = 'Error al reproducir: $e');
+    }
+  }
+
+  void _cambiarCanal(int direccion) {
+    final nuevo = _indiceActual + direccion;
+    if (nuevo >= 0 && nuevo < widget.lista.length) {
+      _cargarStream(nuevo);
+    }
+  }
+
+  void _abrirListaRapida() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      builder: (context) {
+        return ListView.builder(
+          itemCount: widget.lista.length,
+          itemBuilder: (context, index) {
+            final item = widget.lista[index];
+            final seleccionado = index == _indiceActual;
+            return ListTile(
+              leading: Icon(
+                seleccionado ? Icons.play_arrow : Icons.tv,
+                color: seleccionado ? Colors.deepPurpleAccent : Colors.white70,
+              ),
+              title: Text(
+                item.nombre,
+                style: TextStyle(
+                  color: seleccionado ? Colors.white : Colors.white70,
+                  fontWeight:
+                      seleccionado ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                if (index != _indiceActual) {
+                  _cargarStream(index);
+                }
+              },
+            );
+          },
+        );
+      },
+    );
   }
 
   void _actualizarUI() {
@@ -577,16 +649,17 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   }
 
   void _moverTiempo(int segundos) {
-    if (!_inicializado) return;
-    final actual = _controller.value.position;
-    final total = _controller.value.duration;
+    final c = _controller;
+    if (c == null || !_inicializado) return;
+    final actual = c.value.position;
+    final total = c.value.duration;
     var nuevo = actual + Duration(seconds: segundos);
     if (nuevo < Duration.zero) {
       nuevo = Duration.zero;
     } else if (total > Duration.zero && nuevo > total) {
       nuevo = total;
     }
-    _controller.seekTo(nuevo);
+    c.seekTo(nuevo);
   }
 
   String _formatearDuracion(Duration d) {
@@ -602,126 +675,251 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
 
   @override
   void dispose() {
-    _controller.removeListener(_actualizarUI);
-    _controller.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _controller?.removeListener(_actualizarUI);
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final posicion = _inicializado ? _controller.value.position : Duration.zero;
-    final duracion = _inicializado ? _controller.value.duration : Duration.zero;
-    final maxSegundos = duracion.inSeconds > 0 ? duracion.inSeconds.toDouble() : 1.0;
+    final c = _controller;
+    final posicion =
+        (_inicializado && c != null) ? c.value.position : Duration.zero;
+    final duracion =
+        (_inicializado && c != null) ? c.value.duration : Duration.zero;
+    final maxSegundos =
+        duracion.inSeconds > 0 ? duracion.inSeconds.toDouble() : 1.0;
     final posSegundos = posicion.inSeconds.toDouble().clamp(0.0, maxSegundos);
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: Text(widget.titulo),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Center(
+      body: GestureDetector(
+        onTap: () {
+          setState(() => _mostrarControles = !_mostrarControles);
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Video a pantalla completa con opción de ajustar o llenar
+            Center(
               child: _errorVideo != null
                   ? Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(24),
                       child: Text(
                         _errorVideo!,
                         style: const TextStyle(color: Colors.redAccent),
                         textAlign: TextAlign.center,
                       ),
                     )
-                  : _inicializado
-                      ? AspectRatio(
-                          aspectRatio: _controller.value.aspectRatio,
-                          child: VideoPlayer(_controller),
+                  : (_inicializado && c != null)
+                      ? SizedBox.expand(
+                          child: FittedBox(
+                            fit: _llenarPantalla
+                                ? BoxFit.cover
+                                : BoxFit.contain,
+                            child: SizedBox(
+                              width: c.value.size.width > 0
+                                  ? c.value.size.width
+                                  : 1280,
+                              height: c.value.size.height > 0
+                                  ? c.value.size.height
+                                  : 720,
+                              child: VideoPlayer(c),
+                            ),
+                          ),
                         )
                       : const CircularProgressIndicator(),
             ),
-          ),
-          if (_inicializado && _errorVideo == null)
-            Container(
-              color: Colors.black87,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!widget.esEnVivo && duracion.inSeconds > 0) ...[
-                    Slider(
-                      value: posSegundos,
-                      min: 0,
-                      max: maxSegundos,
-                      onChanged: (valor) {
-                        _controller.seekTo(Duration(seconds: valor.toInt()));
-                      },
+
+            // Barra superior flotante
+            if (_mostrarControles)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.black87, Colors.transparent],
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _formatearDuracion(posicion),
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back,
+                              color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                        Expanded(
+                          child: Text(
+                            _actual.nombre,
                             style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          Text(
-                            _formatearDuracion(duracion),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
+                        ),
+                        IconButton(
+                          tooltip: _llenarPantalla
+                              ? 'Ajustar a pantalla'
+                              : 'Llenar pantalla',
+                          icon: Icon(
+                            _llenarPantalla
+                                ? Icons.fullscreen_exit
+                                : Icons.fullscreen,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            setState(
+                                () => _llenarPantalla = !_llenarPantalla);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Lista rápida',
+                          icon: const Icon(Icons.list, color: Colors.white),
+                          onPressed: _abrirListaRapida,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+            // Controles inferiores flotantes
+            if (_mostrarControles && _inicializado && c != null)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [Colors.black87, Colors.transparent],
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!widget.esEnVivo && duracion.inSeconds > 0) ...[
+                          Slider(
+                            value: posSegundos,
+                            min: 0,
+                            max: maxSegundos,
+                            onChanged: (valor) {
+                              c.seekTo(Duration(seconds: valor.toInt()));
+                            },
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _formatearDuracion(posicion),
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                Text(
+                                  _formatearDuracion(duracion),
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
-                      ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton(
+                              tooltip: 'Anterior',
+                              iconSize: 34,
+                              color: _indiceActual > 0
+                                  ? Colors.white
+                                  : Colors.white38,
+                              icon: const Icon(Icons.skip_previous),
+                              onPressed: _indiceActual > 0
+                                  ? () => _cambiarCanal(-1)
+                                  : null,
+                            ),
+                            if (!widget.esEnVivo) ...[
+                              const SizedBox(width: 8),
+                              IconButton(
+                                iconSize: 32,
+                                color: Colors.white,
+                                icon: const Icon(Icons.replay_10),
+                                onPressed: () => _moverTiempo(-10),
+                              ),
+                            ],
+                            const SizedBox(width: 12),
+                            IconButton(
+                              iconSize: 48,
+                              color: Colors.white,
+                              icon: Icon(
+                                c.value.isPlaying
+                                    ? Icons.pause_circle_filled
+                                    : Icons.play_circle_filled,
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  c.value.isPlaying ? c.pause() : c.play();
+                                });
+                              },
+                            ),
+                            if (!widget.esEnVivo) ...[
+                              const SizedBox(width: 12),
+                              IconButton(
+                                iconSize: 32,
+                                color: Colors.white,
+                                icon: const Icon(Icons.forward_10),
+                                onPressed: () => _moverTiempo(10),
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            IconButton(
+                              tooltip: 'Siguiente',
+                              iconSize: 34,
+                              color: _indiceActual < widget.lista.length - 1
+                                  ? Colors.white
+                                  : Colors.white38,
+                              icon: const Icon(Icons.skip_next),
+                              onPressed:
+                                  _indiceActual < widget.lista.length - 1
+                                      ? () => _cambiarCanal(1)
+                                      : null,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (!widget.esEnVivo)
-                        IconButton(
-                          iconSize: 36,
-                          color: Colors.white,
-                          icon: const Icon(Icons.replay_10),
-                          onPressed: () => _moverTiempo(-10),
-                        ),
-                      const SizedBox(width: 24),
-                      IconButton(
-                        iconSize: 48,
-                        color: Colors.white,
-                        icon: Icon(
-                          _controller.value.isPlaying
-                              ? Icons.pause_circle_filled
-                              : Icons.play_circle_filled,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _controller.value.isPlaying
-                                ? _controller.pause()
-                                : _controller.play();
-                          });
-                        },
-                      ),
-                      const SizedBox(width: 24),
-                      if (!widget.esEnVivo)
-                        IconButton(
-                          iconSize: 36,
-                          color: Colors.white,
-                          icon: const Icon(Icons.forward_10),
-                          onPressed: () => _moverTiempo(10),
-                        ),
-                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
