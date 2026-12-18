@@ -79,7 +79,6 @@ class _PantallaInicioState extends State<PantallaInicio> {
       final baseApi =
           '$servidor/player_api.php?username=${Uri.encodeComponent(usuario)}&password=${Uri.encodeComponent(clave)}';
 
-      // Consulta las 3 categorías en paralelo
       final respuestas = await Future.wait([
         http.get(Uri.parse('$baseApi&action=get_live_streams')),
         http.get(Uri.parse('$baseApi&action=get_vod_streams')),
@@ -244,7 +243,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
   }
 }
 
-class PantallaContenido extends StatelessWidget {
+class PantallaContenido extends StatefulWidget {
   final String servidor;
   final String usuario;
   final String clave;
@@ -263,7 +262,33 @@ class PantallaContenido extends StatelessWidget {
   });
 
   @override
+  State<PantallaContenido> createState() => _PantallaContenidoState();
+}
+
+class _PantallaContenidoState extends State<PantallaContenido> {
+  final TextEditingController _busquedaController = TextEditingController();
+  String _textoBusqueda = '';
+
+  @override
+  void dispose() {
+    _busquedaController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final query = _textoBusqueda.toLowerCase();
+
+    final canalesFiltrados = widget.canales
+        .where((c) => c.nombre.toLowerCase().contains(query))
+        .toList();
+    final peliculasFiltradas = widget.peliculas
+        .where((p) => p.nombre.toLowerCase().contains(query))
+        .toList();
+    final seriesFiltradas = widget.series
+        .where((s) => s.nombre.toLowerCase().contains(query))
+        .toList();
+
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -273,49 +298,81 @@ class PantallaContenido extends StatelessWidget {
             tabs: [
               Tab(
                 icon: const Icon(Icons.live_tv),
-                text: 'Canales (${canales.length})',
+                text: 'Canales (${canalesFiltrados.length})',
               ),
               Tab(
                 icon: const Icon(Icons.movie),
-                text: 'Películas (${peliculas.length})',
+                text: 'Películas (${peliculasFiltradas.length})',
               ),
               Tab(
                 icon: const Icon(Icons.video_library),
-                text: 'Series (${series.length})',
+                text: 'Series (${seriesFiltradas.length})',
               ),
             ],
           ),
         ),
-        body: TabBarView(
+        body: Column(
           children: [
-            _listaReproducible(context, canales, Icons.tv),
-            _listaReproducible(context, peliculas, Icons.movie),
-            series.isEmpty
-                ? const Center(child: Text('No hay series disponibles.'))
-                : ListView.builder(
-                    itemCount: series.length,
-                    itemBuilder: (context, index) {
-                      final serie = series[index];
-                      return ListTile(
-                        leading: const Icon(Icons.video_library),
-                        title: Text(serie.nombre),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PantallaEpisodios(
-                                servidor: servidor,
-                                usuario: usuario,
-                                clave: clave,
-                                serie: serie,
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: _busquedaController,
+                onChanged: (valor) {
+                  setState(() => _textoBusqueda = valor.trim());
+                },
+                decoration: InputDecoration(
+                  hintText: 'Buscar por nombre...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _textoBusqueda.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _busquedaController.clear();
+                            setState(() => _textoBusqueda = '');
+                          },
+                        )
+                      : null,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _listaReproducible(context, canalesFiltrados, Icons.tv),
+                  _listaReproducible(context, peliculasFiltradas, Icons.movie),
+                  seriesFiltradas.isEmpty
+                      ? const Center(
+                          child: Text('No se encontraron series.'),
+                        )
+                      : ListView.builder(
+                          itemCount: seriesFiltradas.length,
+                          itemBuilder: (context, index) {
+                            final serie = seriesFiltradas[index];
+                            return ListTile(
+                              leading: const Icon(Icons.video_library),
+                              title: Text(serie.nombre),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PantallaEpisodios(
+                                      servidor: widget.servidor,
+                                      usuario: widget.usuario,
+                                      clave: widget.clave,
+                                      serie: serie,
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -328,7 +385,7 @@ class PantallaContenido extends StatelessWidget {
     IconData icono,
   ) {
     if (lista.isEmpty) {
-      return const Center(child: Text('No hay contenido disponible.'));
+      return const Center(child: Text('No se encontraron resultados.'));
     }
     return ListView.builder(
       itemCount: lista.length,
