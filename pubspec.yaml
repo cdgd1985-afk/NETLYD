@@ -1,5 +1,5 @@
-name: netlyd
-description: Reproductor M3U para Android
+name: netlyd_iptv
+description: "Aplicación IPTV para NETLYD"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -9,18 +9,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  http: ^1.2.1
-  video_player: ^2.8.6
+  http: ^1.2.0
+  video_player: ^2.9.0
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^3.0.0
   flutter_launcher_icons: ^0.13.1
 
 flutter_launcher_icons:
   android: true
+  ios: true
   image_path: "logo.png"
-  min_sdk_android: 21
 
 flutter:
   uses-material-design: true
