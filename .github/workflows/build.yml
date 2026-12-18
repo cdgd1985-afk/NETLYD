@@ -13,6 +13,7 @@ jobs:
           channel: 'stable'
       - run: flutter create . --platforms=android
       - run: flutter pub get
+      - run: flutter pub run flutter_launcher_icons
       - name: Habilitar Internet y HTTP en Android
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
