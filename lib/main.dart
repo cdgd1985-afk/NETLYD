@@ -38,16 +38,33 @@ class PantallaInicio extends StatefulWidget {
 }
 
 class _PantallaInicioState extends State<PantallaInicio> {
-  final TextEditingController _urlController = TextEditingController();
+  final TextEditingController _servidorController = TextEditingController();
+  final TextEditingController _usuarioController = TextEditingController();
+  final TextEditingController _claveController = TextEditingController();
   bool _cargando = false;
   String? _error;
 
-  Future<void> _cargarListaM3u() async {
-    final urlTexto = _urlController.text.trim();
-    if (urlTexto.isEmpty) {
-      setState(() => _error = 'Por favor pega la URL de tu lista M3U.');
+  Future<void> _cargarXtream() async {
+    var servidor = _servidorController.text.trim();
+    final usuario = _usuarioController.text.trim();
+    final clave = _claveController.text.trim();
+
+    if (servidor.isEmpty || usuario.isEmpty || clave.isEmpty) {
+      setState(() => _error = 'Completa servidor, usuario y contraseña.');
       return;
     }
+
+    // Quita la barra final si el usuario la escribió
+    if (servidor.endsWith('/')) {
+      servidor = servidor.substring(0, servidor.length - 1);
+    }
+    // Agrega http:// si no lo incluye
+    if (!servidor.startsWith('http://') && !servidor.startsWith('https://')) {
+      servidor = 'http://$servidor';
+    }
+
+    final urlTexto =
+        '$servidor/get.php?username=${Uri.encodeComponent(usuario)}&password=${Uri.encodeComponent(clave)}&type=m3u_plus&output=mpegts';
 
     setState(() {
       _cargando = true;
@@ -59,7 +76,8 @@ class _PantallaInicioState extends State<PantallaInicio> {
       if (respuesta.statusCode == 200) {
         final canales = _parsearM3u(respuesta.body);
         if (canales.isEmpty) {
-          setState(() => _error = 'No se encontraron canales válidos en la lista.');
+          setState(() => _error =
+              'No se encontraron canales. Revisa tu usuario o contraseña.');
         } else {
           if (!mounted) return;
           Navigator.push(
@@ -73,7 +91,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
         setState(() => _error = 'Error del servidor: ${respuesta.statusCode}');
       }
     } catch (e) {
-      setState(() => _error = 'No se pudo conectar con la URL: $e');
+      setState(() => _error = 'No se pudo conectar con el servidor: $e');
     } finally {
       if (mounted) {
         setState(() => _cargando = false);
@@ -108,7 +126,9 @@ class _PantallaInicioState extends State<PantallaInicio> {
 
   @override
   void dispose() {
-    _urlController.dispose();
+    _servidorController.dispose();
+    _usuarioController.dispose();
+    _claveController.dispose();
     super.dispose();
   }
 
@@ -116,7 +136,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reproductor M3U'),
+        title: const Text('NETLYD - Xtream Codes'),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -126,16 +146,33 @@ class _PantallaInicioState extends State<PantallaInicio> {
             children: [
               Image.asset(
                 'logo.png',
-                height: 180,
+                height: 160,
               ),
               const SizedBox(height: 24),
               TextField(
-                controller: _urlController,
+                controller: _servidorController,
                 decoration: const InputDecoration(
-                  labelText: 'Pega la URL de tu panel',
+                  labelText: 'URL del servidor (ej. http://tu-panel.com:8080)',
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.url,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _usuarioController,
+                decoration: const InputDecoration(
+                  labelText: 'Usuario',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _claveController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Contraseña',
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 20),
               if (_error != null) ...[
@@ -149,7 +186,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
               _cargando
                   ? const CircularProgressIndicator()
                   : ElevatedButton(
-                      onPressed: _cargarListaM3u,
+                      onPressed: _cargarXtream,
                       child: const Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 20,
