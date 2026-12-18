@@ -5,6 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
   runApp(const NetlydM3uApp());
 }
 
@@ -16,8 +23,29 @@ class NetlydM3uApp extends StatelessWidget {
     return MaterialApp(
       title: 'NETLYD IPTV',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+      themeMode: ThemeMode.dark,
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0D0D14),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7C4DFF),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF181824),
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF0D0D14),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+        ),
+        cardTheme: CardThemeData(
+          color: const Color(0xFF181824),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withOpacity(0.05)),
+          ),
+        ),
         useMaterial3: true,
       ),
       home: const PantallaInicio(),
@@ -52,6 +80,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
   final TextEditingController _usuarioController = TextEditingController();
   final TextEditingController _claveController = TextEditingController();
   bool _cargando = false;
+  bool _ocultarClave = true;
   String? _error;
 
   Future<void> _conectarXtream() async {
@@ -165,6 +194,28 @@ class _PantallaInicioState extends State<PantallaInicio> {
     }
   }
 
+  InputDecoration _estiloCampo({
+    required String label,
+    required IconData icono,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icono, color: Colors.white54),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: const Color(0xFF181824),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFF7C4DFF), width: 1.5),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _servidorController.dispose();
@@ -176,67 +227,105 @@ class _PantallaInicioState extends State<PantallaInicio> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('NETLYD - Xtream Codes'),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                'logo.png',
-                height: 160,
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _servidorController,
-                decoration: const InputDecoration(
-                  labelText: 'URL del servidor (ej. http://tu-panel.com:8080)',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _usuarioController,
-                decoration: const InputDecoration(
-                  labelText: 'Usuario',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _claveController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Contraseña',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (_error != null) ...[
-                Text(
-                  _error!,
-                  style: const TextStyle(color: Colors.red),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-              ],
-              _cargando
-                  ? const CircularProgressIndicator()
-                  : ElevatedButton(
-                      onPressed: _conectarXtream,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 12,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Image.asset(
+                    'logo.png',
+                    height: 150,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Inicia sesión para ver TV, películas y series',
+                    style: TextStyle(color: Colors.white60, fontSize: 14),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+                  TextField(
+                    controller: _servidorController,
+                    keyboardType: TextInputType.url,
+                    decoration: _estiloCampo(
+                      label: 'URL del servidor',
+                      icono: Icons.dns_rounded,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _usuarioController,
+                    decoration: _estiloCampo(
+                      label: 'Usuario',
+                      icono: Icons.person_rounded,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _claveController,
+                    obscureText: _ocultarClave,
+                    decoration: _estiloCampo(
+                      label: 'Contraseña',
+                      icono: Icons.lock_rounded,
+                      suffix: IconButton(
+                        icon: Icon(
+                          _ocultarClave
+                              ? Icons.visibility_rounded
+                              : Icons.visibility_off_rounded,
+                          color: Colors.white54,
                         ),
-                        child: Text('Entrar'),
+                        onPressed: () {
+                          setState(() => _ocultarClave = !_ocultarClave);
+                        },
                       ),
                     ),
-            ],
+                  ),
+                  const SizedBox(height: 20),
+                  if (_error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.redAccent),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: _cargando
+                        ? const Center(child: CircularProgressIndicator())
+                        : FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF7C4DFF),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _conectarXtream,
+                            child: const Text(
+                              'ENTRAR',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -269,6 +358,8 @@ class PantallaContenido extends StatefulWidget {
 class _PantallaContenidoState extends State<PantallaContenido> {
   final TextEditingController _busquedaController = TextEditingController();
   String _textoBusqueda = '';
+  bool _buscando = false;
+  int _indiceTab = 0;
 
   @override
   void dispose() {
@@ -290,102 +381,153 @@ class _PantallaContenidoState extends State<PantallaContenido> {
         .where((s) => s.nombre.toLowerCase().contains(query))
         .toList();
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('NETLYD IPTV'),
-          bottom: TabBar(
-            tabs: [
-              Tab(
-                icon: const Icon(Icons.live_tv),
-                text: 'Canales (${canalesFiltrados.length})',
+    final titulos = [
+      'Canales en vivo (${canalesFiltrados.length})',
+      'Películas (${peliculasFiltradas.length})',
+      'Series (${seriesFiltradas.length})',
+    ];
+
+    Widget cuerpo;
+    if (_indiceTab == 0) {
+      cuerpo = _listaReproducible(
+        context,
+        canalesFiltrados,
+        Icons.live_tv_rounded,
+        const Color(0xFF7C4DFF),
+        esEnVivo: true,
+      );
+    } else if (_indiceTab == 1) {
+      cuerpo = _listaReproducible(
+        context,
+        peliculasFiltradas,
+        Icons.movie_rounded,
+        const Color(0xFFFF6D00),
+        esEnVivo: false,
+      );
+    } else {
+      cuerpo = seriesFiltradas.isEmpty
+          ? const Center(
+              child: Text(
+                'No se encontraron series.',
+                style: TextStyle(color: Colors.white54),
               ),
-              Tab(
-                icon: const Icon(Icons.movie),
-                text: 'Películas (${peliculasFiltradas.length})',
-              ),
-              Tab(
-                icon: const Icon(Icons.video_library),
-                text: 'Series (${seriesFiltradas.length})',
-              ),
-            ],
-          ),
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: TextField(
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+              itemCount: seriesFiltradas.length,
+              itemBuilder: (context, index) {
+                final serie = seriesFiltradas[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    leading: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00BFA5).withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.video_library_rounded,
+                        color: Color(0xFF00E5C3),
+                      ),
+                    ),
+                    title: Text(
+                      serie.nombre,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white38,
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PantallaEpisodios(
+                            servidor: widget.servidor,
+                            usuario: widget.usuario,
+                            clave: widget.clave,
+                            serie: serie,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: _buscando
+            ? TextField(
                 controller: _busquedaController,
+                autofocus: true,
                 onChanged: (valor) {
                   setState(() => _textoBusqueda = valor.trim());
                 },
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: 'Buscar por nombre...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _textoBusqueda.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _busquedaController.clear();
-                            setState(() => _textoBusqueda = '');
-                          },
-                        )
-                      : null,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
+                  border: InputBorder.none,
+                  hintStyle: TextStyle(color: Colors.white54),
+                ),
+                style: const TextStyle(color: Colors.white),
+              )
+            : Text(
+                titulos[_indiceTab],
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
                 ),
               ),
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _listaReproducible(
-                    context,
-                    canalesFiltrados,
-                    Icons.tv,
-                    esEnVivo: true,
-                  ),
-                  _listaReproducible(
-                    context,
-                    peliculasFiltradas,
-                    Icons.movie,
-                    esEnVivo: false,
-                  ),
-                  seriesFiltradas.isEmpty
-                      ? const Center(
-                          child: Text('No se encontraron series.'),
-                        )
-                      : ListView.builder(
-                          itemCount: seriesFiltradas.length,
-                          itemBuilder: (context, index) {
-                            final serie = seriesFiltradas[index];
-                            return ListTile(
-                              leading: const Icon(Icons.video_library),
-                              title: Text(serie.nombre),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => PantallaEpisodios(
-                                      servidor: widget.servidor,
-                                      usuario: widget.usuario,
-                                      clave: widget.clave,
-                                      serie: serie,
-                                    ),
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        actions: [
+          IconButton(
+            icon: Icon(_buscando ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: () {
+              setState(() {
+                if (_buscando) {
+                  _busquedaController.clear();
+                  _textoBusqueda = '';
+                }
+                _buscando = !_buscando;
+              });
+            },
+          ),
+        ],
+      ),
+      body: cuerpo,
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: const Color(0xFF14141F),
+        indicatorColor: const Color(0xFF7C4DFF).withOpacity(0.28),
+        selectedIndex: _indiceTab,
+        onDestinationSelected: (nuevo) {
+          setState(() => _indiceTab = nuevo);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.live_tv_outlined),
+            selectedIcon: Icon(Icons.live_tv_rounded),
+            label: 'Canales',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.movie_outlined),
+            selectedIcon: Icon(Icons.movie_rounded),
+            label: 'Películas',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.video_library_outlined),
+            selectedIcon: Icon(Icons.video_library_rounded),
+            label: 'Series',
+          ),
+        ],
       ),
     );
   }
@@ -393,31 +535,62 @@ class _PantallaContenidoState extends State<PantallaContenido> {
   Widget _listaReproducible(
     BuildContext context,
     List<ElementoStream> lista,
-    IconData icono, {
+    IconData icono,
+    Color colorAcento, {
     required bool esEnVivo,
   }) {
     if (lista.isEmpty) {
-      return const Center(child: Text('No se encontraron resultados.'));
+      return const Center(
+        child: Text(
+          'No se encontraron resultados.',
+          style: TextStyle(color: Colors.white54),
+        ),
+      );
     }
     return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
       itemCount: lista.length,
       itemBuilder: (context, index) {
         final item = lista[index];
-        return ListTile(
-          leading: Icon(icono),
-          title: Text(item.nombre),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PantallaReproductor(
-                  lista: lista,
-                  indiceInicial: index,
-                  esEnVivo: esEnVivo,
-                ),
+        return Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            leading: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colorAcento.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(12),
               ),
-            );
-          },
+              child: Icon(icono, color: colorAcento),
+            ),
+            title: Text(
+              item.nombre,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(
+              Icons.play_arrow_rounded,
+              color: Colors.white54,
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PantallaReproductor(
+                    lista: lista,
+                    indiceInicial: index,
+                    esEnVivo: esEnVivo,
+                  ),
+                ),
+              );
+            },
+          ),
         );
       },
     );
@@ -502,7 +675,12 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.serie.nombre)),
+      appBar: AppBar(
+        title: Text(
+          widget.serie.nombre,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
       body: _cargando
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -510,24 +688,40 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
               : _episodios.isEmpty
                   ? const Center(child: Text('No hay episodios disponibles.'))
                   : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
                       itemCount: _episodios.length,
                       itemBuilder: (context, index) {
                         final ep = _episodios[index];
-                        return ListTile(
-                          leading: const Icon(Icons.play_circle_outline),
-                          title: Text(ep.nombre),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PantallaReproductor(
-                                  lista: _episodios,
-                                  indiceInicial: index,
-                                  esEnVivo: false,
-                                ),
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          child: ListTile(
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color:
+                                    const Color(0xFF00BFA5).withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                            );
-                          },
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Color(0xFF00E5C3),
+                              ),
+                            ),
+                            title: Text(ep.nombre),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PantallaReproductor(
+                                    lista: _episodios,
+                                    indiceInicial: index,
+                                    esEnVivo: false,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         );
                       },
                     ),
@@ -565,7 +759,6 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   void initState() {
     super.initState();
     _indiceActual = widget.indiceInicial;
-    // Oculta la barra de estado y navegación del sistema para más espacio
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _cargarStream(_indiceActual);
   }
@@ -609,17 +802,21 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   void _abrirListaRapida() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.grey[900],
+      backgroundColor: const Color(0xFF14141F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (context) {
         return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 12),
           itemCount: widget.lista.length,
           itemBuilder: (context, index) {
             final item = widget.lista[index];
             final seleccionado = index == _indiceActual;
             return ListTile(
               leading: Icon(
-                seleccionado ? Icons.play_arrow : Icons.tv,
-                color: seleccionado ? Colors.deepPurpleAccent : Colors.white70,
+                seleccionado ? Icons.play_arrow_rounded : Icons.tv_rounded,
+                color: seleccionado ? const Color(0xFF7C4DFF) : Colors.white54,
               ),
               title: Text(
                 item.nombre,
@@ -701,7 +898,6 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Video a pantalla completa con opción de ajustar o llenar
             Center(
               child: _errorVideo != null
                   ? Padding(
@@ -731,8 +927,6 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                         )
                       : const CircularProgressIndicator(),
             ),
-
-            // Barra superior flotante
             if (_mostrarControles)
               Positioned(
                 top: 0,
@@ -755,7 +949,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                     child: Row(
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.arrow_back,
+                          icon: const Icon(Icons.arrow_back_rounded,
                               color: Colors.white),
                           onPressed: () => Navigator.pop(context),
                         ),
@@ -776,8 +970,8 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                               : 'Llenar pantalla',
                           icon: Icon(
                             _llenarPantalla
-                                ? Icons.fullscreen_exit
-                                : Icons.fullscreen,
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
                             color: Colors.white,
                           ),
                           onPressed: () {
@@ -787,7 +981,8 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                         ),
                         IconButton(
                           tooltip: 'Lista rápida',
-                          icon: const Icon(Icons.list, color: Colors.white),
+                          icon: const Icon(Icons.list_rounded,
+                              color: Colors.white),
                           onPressed: _abrirListaRapida,
                         ),
                       ],
@@ -795,8 +990,6 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                   ),
                 ),
               ),
-
-            // Controles inferiores flotantes
             if (_mostrarControles && _inicializado && c != null)
               Positioned(
                 bottom: 0,
@@ -860,7 +1053,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                               color: _indiceActual > 0
                                   ? Colors.white
                                   : Colors.white38,
-                              icon: const Icon(Icons.skip_previous),
+                              icon: const Icon(Icons.skip_previous_rounded),
                               onPressed: _indiceActual > 0
                                   ? () => _cambiarCanal(-1)
                                   : null,
@@ -870,18 +1063,18 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                               IconButton(
                                 iconSize: 32,
                                 color: Colors.white,
-                                icon: const Icon(Icons.replay_10),
+                                icon: const Icon(Icons.replay_10_rounded),
                                 onPressed: () => _moverTiempo(-10),
                               ),
                             ],
                             const SizedBox(width: 12),
                             IconButton(
-                              iconSize: 48,
+                              iconSize: 52,
                               color: Colors.white,
                               icon: Icon(
                                 c.value.isPlaying
-                                    ? Icons.pause_circle_filled
-                                    : Icons.play_circle_filled,
+                                    ? Icons.pause_circle_filled_rounded
+                                    : Icons.play_circle_filled_rounded,
                               ),
                               onPressed: () {
                                 setState(() {
@@ -894,7 +1087,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                               IconButton(
                                 iconSize: 32,
                                 color: Colors.white,
-                                icon: const Icon(Icons.forward_10),
+                                icon: const Icon(Icons.forward_10_rounded),
                                 onPressed: () => _moverTiempo(10),
                               ),
                             ],
@@ -905,7 +1098,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
                               color: _indiceActual < widget.lista.length - 1
                                   ? Colors.white
                                   : Colors.white38,
-                              icon: const Icon(Icons.skip_next),
+                              icon: const Icon(Icons.skip_next_rounded),
                               onPressed:
                                   _indiceActual < widget.lista.length - 1
                                       ? () => _cambiarCanal(1)
