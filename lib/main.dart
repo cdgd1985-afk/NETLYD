@@ -3,81 +3,33 @@ import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
 void main() {
-  runApp(const MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'Reproductor M3U',
-    home: PantallaInicio(),
-  ));
+  runApp(const NetlydM3uApp());
 }
 
-// 1. Modelo de datos
-class Canal {
+class NetlydM3uApp extends StatelessWidget {
+  const NetlydM3uApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'NETLYD M3U',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+      ),
+      home: const PantallaInicio(),
+    );
+  }
+}
+
+class CanalM3u {
   final String nombre;
   final String url;
-  final String? logo;
-  final String? grupo;
 
-  Canal({
-    required this.nombre,
-    required this.url,
-    this.logo,
-    this.grupo,
-  });
+  CanalM3u({required this.nombre, required this.url});
 }
 
-// 2. Lector (Parser) M3U
-List<Canal> parsearM3U(String contenido) {
-  List<Canal> canales = [];
-  List<String> lineas = contenido.split('\n');
-
-  String? nombreTemporal;
-  String? logoTemporal;
-  String? grupoTemporal;
-
-  for (String linea in lineas) {
-    linea = linea.trim();
-    if (linea.startsWith('#EXTINF')) {
-      nombreTemporal = linea.split(',').last.trim();
-      logoTemporal = RegExp(r'tvg-logo="([^"]*)"').firstMatch(linea)?.group(1);
-      grupoTemporal = RegExp(r'group-title="([^"]*)"').firstMatch(linea)?.group(1);
-    } else if (linea.startsWith('http') && nombreTemporal != null) {
-      canales.add(Canal(
-        nombre: nombreTemporal,
-        url: linea,
-        logo: logoTemporal,
-        grupo: grupoTemporal,
-      ));
-      nombreTemporal = null;
-      logoTemporal = null;
-      grupoTemporal = null;
-    }
-  }
-  return canales;
-}
-
-// 3. Descarga desde URL
-Future<List<Canal>> cargarCanalesDesdeUrl(String url) async {
-  final respuesta = await http.get(Uri.parse(url));
-  if (respuesta.statusCode == 200) {
-    return parsearM3U(respuesta.body);
-  } else {
-    throw Exception('Error HTTP: ${respuesta.statusCode}');
-  }
-}
-
-// 4. Agrupador por categorías
-Map<String, List<Canal>> agruparPorCategoria(List<Canal> canales) {
-  Map<String, List<Canal>> agrupados = {};
-  for (var canal in canales) {
-    final categoria = (canal.grupo != null && canal.grupo!.isNotEmpty)
-        ? canal.grupo!
-        : 'Otros';
-    agrupados.putIfAbsent(categoria, () => []).add(canal);
-  }
-  return agrupados;
-}
-
-// 5. Pantalla de Inicio
 class PantallaInicio extends StatefulWidget {
   const PantallaInicio({super.key});
 
@@ -88,101 +40,158 @@ class PantallaInicio extends StatefulWidget {
 class _PantallaInicioState extends State<PantallaInicio> {
   final TextEditingController _urlController = TextEditingController();
   bool _cargando = false;
+  String? _error;
 
-  Future<void> _cargarLista() async {
-    final url = _urlController.text.trim();
-    if (url.isEmpty) return;
-
-    setState(() => _cargando = true);
-    try {
-      List<Canal> canales = await cargarCanalesDesdeUrl(url);
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => PantallaLista(canales: canales),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo cargar: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _cargando = false);
+  Future<void> _cargarListaM3u() async {
+    final urlTexto = _urlController.text.trim();
+    if (urlTexto.isEmpty) {
+      setState(() => _error = 'Por favor pega la URL de tu lista M3U.');
+      return;
     }
+
+    setState(() {
+      _cargando = true;
+      _error = null;
+    });
+
+    try {
+      final respuesta = await http.get(Uri.parse(urlTexto));
+      if (respuesta.statusCode == 200) {
+        final canales = _parsearM3u(respuesta.body);
+        if (canales.isEmpty) {
+          setState(() => _error = 'No se encontraron canales válidos en la lista.');
+        } else {
+          if (!mounted) return;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PantallaCanales(canales: canales),
+            ),
+          );
+        }
+      } else {
+        setState(() => _error = 'Error del servidor: ${respuesta.statusCode}');
+      }
+    } catch (e) {
+      setState(() => _error = 'No se pudo conectar con la URL: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _cargando = false);
+      }
+    }
+  }
+
+  List<CanalM3u> _parsearM3u(String contenido) {
+    final lineas = contenido.split(RegExp(r'\r?\n'));
+    final List<CanalM3u> canales = [];
+    String? nombreActual;
+
+    for (final linea in lineas) {
+      final limpia = linea.trim();
+      if (limpia.startsWith('#EXTINF:')) {
+        final comaIndex = limpia.lastIndexOf(',');
+        nombreActual = comaIndex != -1
+            ? limpia.substring(comaIndex + 1).trim()
+            : 'Canal sin nombre';
+      } else if (limpia.isNotEmpty && !limpia.startsWith('#')) {
+        canales.add(
+          CanalM3u(
+            nombre: nombreActual ?? 'Canal ${canales.length + 1}',
+            url: limpia,
+          ),
+        );
+        nombreActual = null;
+      }
+    }
+    return canales;
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Reproductor M3U')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextField(
-              controller: _urlController,
-              decoration: const InputDecoration(
-                labelText: 'Pega la URL de tu panel',
-                border: OutlineInputBorder(),
+      appBar: AppBar(
+        title: const Text('Reproductor M3U'),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'logo.png',
+                height: 180,
               ),
-            ),
-            const SizedBox(height: 16),
-            _cargando
-                ? const CircularProgressIndicator()
-                : ElevatedButton(
-                    onPressed: _cargarLista,
-                    child: const Text('Cargar Canales'),
-                  ),
-          ],
+              const SizedBox(height: 24),
+              TextField(
+                controller: _urlController,
+                decoration: const InputDecoration(
+                  labelText: 'Pega la URL de tu panel',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.url,
+              ),
+              const SizedBox(height: 20),
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.red),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+              ],
+              _cargando
+                  ? const CircularProgressIndicator()
+                  : ElevatedButton(
+                      onPressed: _cargarListaM3u,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: Text('Cargar Canales'),
+                      ),
+                    ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// 6. Pantalla de Canales por Categoría
-class PantallaLista extends StatelessWidget {
-  final List<Canal> canales;
-  const PantallaLista({super.key, required this.canales});
+class PantallaCanales extends StatelessWidget {
+  final List<CanalM3u> canales;
+
+  const PantallaCanales({super.key, required this.canales});
 
   @override
   Widget build(BuildContext context) {
-    final agrupados = agruparPorCategoria(canales);
-    final categorias = agrupados.keys.toList();
-
     return Scaffold(
-      appBar: AppBar(title: Text('Canales (${canales.length})')),
+      appBar: AppBar(
+        title: Text('Canales (${canales.length})'),
+      ),
       body: ListView.builder(
-        itemCount: categorias.length,
+        itemCount: canales.length,
         itemBuilder: (context, index) {
-          final nombreCat = categorias[index];
-          final listaCanales = agrupados[nombreCat]!;
-
-          return ExpansionTile(
-            title: Text('$nombreCat (${listaCanales.length})'),
-            children: listaCanales.map((canal) {
-              return ListTile(
-                leading: canal.logo != null && canal.logo!.isNotEmpty
-                    ? Image.network(
-                        canal.logo!,
-                        width: 40,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.tv),
-                      )
-                    : const Icon(Icons.tv),
-                title: Text(canal.nombre),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PantallaReproductor(canal: canal),
-                    ),
-                  );
-                },
+          final canal = canales[index];
+          return ListTile(
+            leading: const Icon(Icons.tv),
+            title: Text(canal.nombre),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PantallaReproductor(canal: canal),
+                ),
               );
-            }).toList(),
+            },
           );
         },
       ),
@@ -190,9 +199,9 @@ class PantallaLista extends StatelessWidget {
   }
 }
 
-// 7. Pantalla de Reproducción (Play/Pausa)
 class PantallaReproductor extends StatefulWidget {
-  final Canal canal;
+  final CanalM3u canal;
+
   const PantallaReproductor({super.key, required this.canal});
 
   @override
@@ -201,14 +210,20 @@ class PantallaReproductor extends StatefulWidget {
 
 class _PantallaReproductorState extends State<PantallaReproductor> {
   late VideoPlayerController _controller;
+  bool _inicializado = false;
+  String? _errorVideo;
 
   @override
   void initState() {
     super.initState();
     _controller = VideoPlayerController.networkUrl(Uri.parse(widget.canal.url))
       ..initialize().then((_) {
-        setState(() {});
+        if (!mounted) return;
+        setState(() => _inicializado = true);
         _controller.play();
+      }).catchError((e) {
+        if (!mounted) return;
+        setState(() => _errorVideo = 'Error al reproducir el canal: $e');
       });
   }
 
@@ -222,27 +237,42 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(title: Text(widget.canal.nombre)),
+      appBar: AppBar(
+        title: Text(widget.canal.nombre),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+      ),
       body: Center(
-        child: _controller.value.isInitialized
-            ? AspectRatio(
-                aspectRatio: _controller.value.aspectRatio,
-                child: VideoPlayer(_controller),
+        child: _errorVideo != null
+            ? Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _errorVideo!,
+                  style: const TextStyle(color: Colors.redAccent),
+                  textAlign: TextAlign.center,
+                ),
               )
-            : const CircularProgressIndicator(),
+            : _inicializado
+                ? AspectRatio(
+                    aspectRatio: _controller.value.aspectRatio,
+                    child: VideoPlayer(_controller),
+                  )
+                : const CircularProgressIndicator(),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          setState(() {
-            _controller.value.isPlaying
-                ? _controller.pause()
-                : _controller.play();
-          });
-        },
-        child: Icon(
-          _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-        ),
-      ),
+      floatingActionButton: _inicializado
+          ? FloatingActionButton(
+              onPressed: () {
+                setState(() {
+                  _controller.value.isPlaying
+                      ? _controller.pause()
+                      : _controller.play();
+                });
+              },
+              child: Icon(
+                _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+              ),
+            )
+          : null,
     );
   }
 }
