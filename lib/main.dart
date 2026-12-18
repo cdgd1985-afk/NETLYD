@@ -340,8 +340,18 @@ class _PantallaContenidoState extends State<PantallaContenido> {
             Expanded(
               child: TabBarView(
                 children: [
-                  _listaReproducible(context, canalesFiltrados, Icons.tv),
-                  _listaReproducible(context, peliculasFiltradas, Icons.movie),
+                  _listaReproducible(
+                    context,
+                    canalesFiltrados,
+                    Icons.tv,
+                    esEnVivo: true,
+                  ),
+                  _listaReproducible(
+                    context,
+                    peliculasFiltradas,
+                    Icons.movie,
+                    esEnVivo: false,
+                  ),
                   seriesFiltradas.isEmpty
                       ? const Center(
                           child: Text('No se encontraron series.'),
@@ -382,8 +392,9 @@ class _PantallaContenidoState extends State<PantallaContenido> {
   Widget _listaReproducible(
     BuildContext context,
     List<ElementoStream> lista,
-    IconData icono,
-  ) {
+    IconData icono, {
+    required bool esEnVivo,
+  }) {
     if (lista.isEmpty) {
       return const Center(child: Text('No se encontraron resultados.'));
     }
@@ -401,6 +412,7 @@ class _PantallaContenidoState extends State<PantallaContenido> {
                 builder: (_) => PantallaReproductor(
                   titulo: item.nombre,
                   url: item.url,
+                  esEnVivo: esEnVivo,
                 ),
               ),
             );
@@ -510,6 +522,7 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
                                 builder: (_) => PantallaReproductor(
                                   titulo: ep.nombre,
                                   url: ep.url,
+                                  esEnVivo: false,
                                 ),
                               ),
                             );
@@ -524,11 +537,13 @@ class _PantallaEpisodiosState extends State<PantallaEpisodios> {
 class PantallaReproductor extends StatefulWidget {
   final String titulo;
   final String url;
+  final bool esEnVivo;
 
   const PantallaReproductor({
     super.key,
     required this.titulo,
     required this.url,
+    this.esEnVivo = false,
   });
 
   @override
@@ -544,6 +559,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   void initState() {
     super.initState();
     _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..addListener(_actualizarUI)
       ..initialize().then((_) {
         if (!mounted) return;
         setState(() => _inicializado = true);
@@ -554,14 +570,50 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
       });
   }
 
+  void _actualizarUI() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _moverTiempo(int segundos) {
+    if (!_inicializado) return;
+    final actual = _controller.value.position;
+    final total = _controller.value.duration;
+    var nuevo = actual + Duration(seconds: segundos);
+    if (nuevo < Duration.zero) {
+      nuevo = Duration.zero;
+    } else if (total > Duration.zero && nuevo > total) {
+      nuevo = total;
+    }
+    _controller.seekTo(nuevo);
+  }
+
+  String _formatearDuracion(Duration d) {
+    String dosDigitos(int n) => n.toString().padLeft(2, '0');
+    final horas = d.inHours;
+    final minutos = dosDigitos(d.inMinutes.remainder(60));
+    final segundos = dosDigitos(d.inSeconds.remainder(60));
+    if (horas > 0) {
+      return '$horas:$minutos:$segundos';
+    }
+    return '$minutos:$segundos';
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_actualizarUI);
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final posicion = _inicializado ? _controller.value.position : Duration.zero;
+    final duracion = _inicializado ? _controller.value.duration : Duration.zero;
+    final maxSegundos = duracion.inSeconds > 0 ? duracion.inSeconds.toDouble() : 1.0;
+    final posSegundos = posicion.inSeconds.toDouble().clamp(0.0, maxSegundos);
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -569,37 +621,108 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
       ),
-      body: Center(
-        child: _errorVideo != null
-            ? Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  _errorVideo!,
-                  style: const TextStyle(color: Colors.redAccent),
-                  textAlign: TextAlign.center,
-                ),
-              )
-            : _inicializado
-                ? AspectRatio(
-                    aspectRatio: _controller.value.aspectRatio,
-                    child: VideoPlayer(_controller),
-                  )
-                : const CircularProgressIndicator(),
-      ),
-      floatingActionButton: _inicializado
-          ? FloatingActionButton(
-              onPressed: () {
-                setState(() {
-                  _controller.value.isPlaying
-                      ? _controller.pause()
-                      : _controller.play();
-                });
-              },
-              child: Icon(
-                _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+      body: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: _errorVideo != null
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        _errorVideo!,
+                        style: const TextStyle(color: Colors.redAccent),
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : _inicializado
+                      ? AspectRatio(
+                          aspectRatio: _controller.value.aspectRatio,
+                          child: VideoPlayer(_controller),
+                        )
+                      : const CircularProgressIndicator(),
+            ),
+          ),
+          if (_inicializado && _errorVideo == null)
+            Container(
+              color: Colors.black87,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!widget.esEnVivo && duracion.inSeconds > 0) ...[
+                    Slider(
+                      value: posSegundos,
+                      min: 0,
+                      max: maxSegundos,
+                      onChanged: (valor) {
+                        _controller.seekTo(Duration(seconds: valor.toInt()));
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _formatearDuracion(posicion),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Text(
+                            _formatearDuracion(duracion),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (!widget.esEnVivo)
+                        IconButton(
+                          iconSize: 36,
+                          color: Colors.white,
+                          icon: const Icon(Icons.replay_10),
+                          onPressed: () => _moverTiempo(-10),
+                        ),
+                      const SizedBox(width: 24),
+                      IconButton(
+                        iconSize: 48,
+                        color: Colors.white,
+                        icon: Icon(
+                          _controller.value.isPlaying
+                              ? Icons.pause_circle_filled
+                              : Icons.play_circle_filled,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _controller.value.isPlaying
+                                ? _controller.pause()
+                                : _controller.play();
+                          });
+                        },
+                      ),
+                      const SizedBox(width: 24),
+                      if (!widget.esEnVivo)
+                        IconButton(
+                          iconSize: 36,
+                          color: Colors.white,
+                          icon: const Icon(Icons.forward_10),
+                          onPressed: () => _moverTiempo(10),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            )
-          : null,
+            ),
+        ],
+      ),
     );
   }
 }
