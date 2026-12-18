@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
@@ -12,7 +13,7 @@ class NetlydM3uApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'NETLYD M3U',
+      title: 'NETLYD IPTV',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
@@ -23,11 +24,19 @@ class NetlydM3uApp extends StatelessWidget {
   }
 }
 
-class CanalM3u {
+class ElementoStream {
+  final String id;
   final String nombre;
   final String url;
 
-  CanalM3u({required this.nombre, required this.url});
+  ElementoStream({required this.id, required this.nombre, required this.url});
+}
+
+class SerieItem {
+  final String id;
+  final String nombre;
+
+  SerieItem({required this.id, required this.nombre});
 }
 
 class PantallaInicio extends StatefulWidget {
@@ -44,7 +53,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
   bool _cargando = false;
   String? _error;
 
-  Future<void> _cargarXtream() async {
+  Future<void> _conectarXtream() async {
     var servidor = _servidorController.text.trim();
     final usuario = _usuarioController.text.trim();
     final clave = _claveController.text.trim();
@@ -54,17 +63,12 @@ class _PantallaInicioState extends State<PantallaInicio> {
       return;
     }
 
-    // Quita la barra final si el usuario la escribió
     if (servidor.endsWith('/')) {
       servidor = servidor.substring(0, servidor.length - 1);
     }
-    // Agrega http:// si no lo incluye
     if (!servidor.startsWith('http://') && !servidor.startsWith('https://')) {
       servidor = 'http://$servidor';
     }
-
-    final urlTexto =
-        '$servidor/get.php?username=${Uri.encodeComponent(usuario)}&password=${Uri.encodeComponent(clave)}&type=m3u_plus&output=mpegts';
 
     setState(() {
       _cargando = true;
@@ -72,56 +76,93 @@ class _PantallaInicioState extends State<PantallaInicio> {
     });
 
     try {
-      final respuesta = await http.get(Uri.parse(urlTexto));
-      if (respuesta.statusCode == 200) {
-        final canales = _parsearM3u(respuesta.body);
-        if (canales.isEmpty) {
-          setState(() => _error =
-              'No se encontraron canales. Revisa tu usuario o contraseña.');
-        } else {
-          if (!mounted) return;
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => PantallaCanales(canales: canales),
-            ),
-          );
+      final baseApi =
+          '$servidor/player_api.php?username=${Uri.encodeComponent(usuario)}&password=${Uri.encodeComponent(clave)}';
+
+      // Consulta las 3 categorías en paralelo
+      final respuestas = await Future.wait([
+        http.get(Uri.parse('$baseApi&action=get_live_streams')),
+        http.get(Uri.parse('$baseApi&action=get_vod_streams')),
+        http.get(Uri.parse('$baseApi&action=get_series')),
+      ]);
+
+      final List<ElementoStream> canales = [];
+      if (respuestas[0].statusCode == 200) {
+        final data = jsonDecode(respuestas[0].body);
+        if (data is List) {
+          for (final item in data) {
+            final id = item['stream_id']?.toString() ?? '';
+            final nombre = item['name']?.toString() ?? 'Canal';
+            if (id.isNotEmpty) {
+              canales.add(ElementoStream(
+                id: id,
+                nombre: nombre,
+                url: '$servidor/live/$usuario/$clave/$id.ts',
+              ));
+            }
+          }
         }
+      }
+
+      final List<ElementoStream> peliculas = [];
+      if (respuestas[1].statusCode == 200) {
+        final data = jsonDecode(respuestas[1].body);
+        if (data is List) {
+          for (final item in data) {
+            final id = item['stream_id']?.toString() ?? '';
+            final nombre = item['name']?.toString() ?? 'Película';
+            final ext = item['container_extension']?.toString() ?? 'mp4';
+            if (id.isNotEmpty) {
+              peliculas.add(ElementoStream(
+                id: id,
+                nombre: nombre,
+                url: '$servidor/movie/$usuario/$clave/$id.$ext',
+              ));
+            }
+          }
+        }
+      }
+
+      final List<SerieItem> series = [];
+      if (respuestas[2].statusCode == 200) {
+        final data = jsonDecode(respuestas[2].body);
+        if (data is List) {
+          for (final item in data) {
+            final id = item['series_id']?.toString() ?? '';
+            final nombre = item['name']?.toString() ?? 'Serie';
+            if (id.isNotEmpty) {
+              series.add(SerieItem(id: id, nombre: nombre));
+            }
+          }
+        }
+      }
+
+      if (canales.isEmpty && peliculas.isEmpty && series.isEmpty) {
+        setState(() => _error =
+            'No se encontró contenido. Revisa el servidor, usuario o contraseña.');
       } else {
-        setState(() => _error = 'Error del servidor: ${respuesta.statusCode}');
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PantallaContenido(
+              servidor: servidor,
+              usuario: usuario,
+              clave: clave,
+              canales: canales,
+              peliculas: peliculas,
+              series: series,
+            ),
+          ),
+        );
       }
     } catch (e) {
-      setState(() => _error = 'No se pudo conectar con el servidor: $e');
+      setState(() => _error = 'Error al conectar con el panel: $e');
     } finally {
       if (mounted) {
         setState(() => _cargando = false);
       }
     }
-  }
-
-  List<CanalM3u> _parsearM3u(String contenido) {
-    final lineas = contenido.split(RegExp(r'\r?\n'));
-    final List<CanalM3u> canales = [];
-    String? nombreActual;
-
-    for (final linea in lineas) {
-      final limpia = linea.trim();
-      if (limpia.startsWith('#EXTINF:')) {
-        final comaIndex = limpia.lastIndexOf(',');
-        nombreActual = comaIndex != -1
-            ? limpia.substring(comaIndex + 1).trim()
-            : 'Canal sin nombre';
-      } else if (limpia.isNotEmpty && !limpia.startsWith('#')) {
-        canales.add(
-          CanalM3u(
-            nombre: nombreActual ?? 'Canal ${canales.length + 1}',
-            url: limpia,
-          ),
-        );
-        nombreActual = null;
-      }
-    }
-    return canales;
   }
 
   @override
@@ -186,13 +227,13 @@ class _PantallaInicioState extends State<PantallaInicio> {
               _cargando
                   ? const CircularProgressIndicator()
                   : ElevatedButton(
-                      onPressed: _cargarXtream,
+                      onPressed: _conectarXtream,
                       child: const Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 12,
                         ),
-                        child: Text('Cargar Canales'),
+                        child: Text('Entrar'),
                       ),
                     ),
             ],
@@ -203,43 +244,235 @@ class _PantallaInicioState extends State<PantallaInicio> {
   }
 }
 
-class PantallaCanales extends StatelessWidget {
-  final List<CanalM3u> canales;
+class PantallaContenido extends StatelessWidget {
+  final String servidor;
+  final String usuario;
+  final String clave;
+  final List<ElementoStream> canales;
+  final List<ElementoStream> peliculas;
+  final List<SerieItem> series;
 
-  const PantallaCanales({super.key, required this.canales});
+  const PantallaContenido({
+    super.key,
+    required this.servidor,
+    required this.usuario,
+    required this.clave,
+    required this.canales,
+    required this.peliculas,
+    required this.series,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('NETLYD IPTV'),
+          bottom: TabBar(
+            tabs: [
+              Tab(
+                icon: const Icon(Icons.live_tv),
+                text: 'Canales (${canales.length})',
+              ),
+              Tab(
+                icon: const Icon(Icons.movie),
+                text: 'Películas (${peliculas.length})',
+              ),
+              Tab(
+                icon: const Icon(Icons.video_library),
+                text: 'Series (${series.length})',
+              ),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            _listaReproducible(context, canales, Icons.tv),
+            _listaReproducible(context, peliculas, Icons.movie),
+            series.isEmpty
+                ? const Center(child: Text('No hay series disponibles.'))
+                : ListView.builder(
+                    itemCount: series.length,
+                    itemBuilder: (context, index) {
+                      final serie = series[index];
+                      return ListTile(
+                        leading: const Icon(Icons.video_library),
+                        title: Text(serie.nombre),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PantallaEpisodios(
+                                servidor: servidor,
+                                usuario: usuario,
+                                clave: clave,
+                                serie: serie,
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _listaReproducible(
+    BuildContext context,
+    List<ElementoStream> lista,
+    IconData icono,
+  ) {
+    if (lista.isEmpty) {
+      return const Center(child: Text('No hay contenido disponible.'));
+    }
+    return ListView.builder(
+      itemCount: lista.length,
+      itemBuilder: (context, index) {
+        final item = lista[index];
+        return ListTile(
+          leading: Icon(icono),
+          title: Text(item.nombre),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PantallaReproductor(
+                  titulo: item.nombre,
+                  url: item.url,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class PantallaEpisodios extends StatefulWidget {
+  final String servidor;
+  final String usuario;
+  final String clave;
+  final SerieItem serie;
+
+  const PantallaEpisodios({
+    super.key,
+    required this.servidor,
+    required this.usuario,
+    required this.clave,
+    required this.serie,
+  });
+
+  @override
+  State<PantallaEpisodios> createState() => _PantallaEpisodiosState();
+}
+
+class _PantallaEpisodiosState extends State<PantallaEpisodios> {
+  bool _cargando = true;
+  String? _error;
+  List<ElementoStream> _episodios = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarEpisodios();
+  }
+
+  Future<void> _cargarEpisodios() async {
+    try {
+      final url =
+          '${widget.servidor}/player_api.php?username=${Uri.encodeComponent(widget.usuario)}&password=${Uri.encodeComponent(widget.clave)}&action=get_series_info&series_id=${widget.serie.id}';
+      final resp = await http.get(Uri.parse(url));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        final List<ElementoStream> lista = [];
+        if (data is Map && data['episodes'] is Map) {
+          final Map episodiosPorTemp = data['episodes'];
+          episodiosPorTemp.forEach((temporada, eps) {
+            if (eps is List) {
+              for (final ep in eps) {
+                final id = ep['id']?.toString() ?? '';
+                final titulo = ep['title']?.toString() ?? 'Episodio';
+                final ext = ep['container_extension']?.toString() ?? 'mp4';
+                if (id.isNotEmpty) {
+                  lista.add(ElementoStream(
+                    id: id,
+                    nombre: 'T$temporada - $titulo',
+                    url:
+                        '${widget.servidor}/series/${widget.usuario}/${widget.clave}/$id.$ext',
+                  ));
+                }
+              }
+            }
+          });
+        }
+        setState(() {
+          _episodios = lista;
+          _cargando = false;
+        });
+      } else {
+        setState(() {
+          _error = 'Error al cargar episodios (${resp.statusCode})';
+          _cargando = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _error = 'No se pudieron cargar los episodios: $e';
+        _cargando = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Canales (${canales.length})'),
-      ),
-      body: ListView.builder(
-        itemCount: canales.length,
-        itemBuilder: (context, index) {
-          final canal = canales[index];
-          return ListTile(
-            leading: const Icon(Icons.tv),
-            title: Text(canal.nombre),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PantallaReproductor(canal: canal),
-                ),
-              );
-            },
-          );
-        },
-      ),
+      appBar: AppBar(title: Text(widget.serie.nombre)),
+      body: _cargando
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Text(_error!))
+              : _episodios.isEmpty
+                  ? const Center(child: Text('No hay episodios disponibles.'))
+                  : ListView.builder(
+                      itemCount: _episodios.length,
+                      itemBuilder: (context, index) {
+                        final ep = _episodios[index];
+                        return ListTile(
+                          leading: const Icon(Icons.play_circle_outline),
+                          title: Text(ep.nombre),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PantallaReproductor(
+                                  titulo: ep.nombre,
+                                  url: ep.url,
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
     );
   }
 }
 
 class PantallaReproductor extends StatefulWidget {
-  final CanalM3u canal;
+  final String titulo;
+  final String url;
 
-  const PantallaReproductor({super.key, required this.canal});
+  const PantallaReproductor({
+    super.key,
+    required this.titulo,
+    required this.url,
+  });
 
   @override
   State<PantallaReproductor> createState() => _PantallaReproductorState();
@@ -253,14 +486,14 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.canal.url))
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
       ..initialize().then((_) {
         if (!mounted) return;
         setState(() => _inicializado = true);
         _controller.play();
       }).catchError((e) {
         if (!mounted) return;
-        setState(() => _errorVideo = 'Error al reproducir el canal: $e');
+        setState(() => _errorVideo = 'Error al reproducir: $e');
       });
   }
 
@@ -275,7 +508,7 @@ class _PantallaReproductorState extends State<PantallaReproductor> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: Text(widget.canal.nombre),
+        title: Text(widget.titulo),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
       ),
