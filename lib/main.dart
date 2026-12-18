@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 void main() {
@@ -79,9 +80,63 @@ class _PantallaInicioState extends State<PantallaInicio> {
   final TextEditingController _servidorController = TextEditingController();
   final TextEditingController _usuarioController = TextEditingController();
   final TextEditingController _claveController = TextEditingController();
+
+  final FocusNode _servidorFocus = FocusNode();
+  final FocusNode _usuarioFocus = FocusNode();
+  final FocusNode _claveFocus = FocusNode();
+  final FocusNode _entrarFocus = FocusNode();
+
   bool _cargando = false;
   bool _ocultarClave = true;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarCredencialesGuardadas();
+  }
+
+  Future<void> _cargarCredencialesGuardadas() async {
+    final prefs = await SharedPreferences.getInstance();
+    final servidor = prefs.getString('xtream_servidor') ?? '';
+    final usuario = prefs.getString('xtream_usuario') ?? '';
+    final clave = prefs.getString('xtream_clave') ?? '';
+
+    if (servidor.isNotEmpty || usuario.isNotEmpty || clave.isNotEmpty) {
+      setState(() {
+        _servidorController.text = servidor;
+        _usuarioController.text = usuario;
+        _claveController.text = clave;
+      });
+    }
+  }
+
+  Future<void> _guardarCredenciales(
+      String servidor, String usuario, String clave) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('xtream_servidor', servidor);
+    await prefs.setString('xtream_usuario', usuario);
+    await prefs.setString('xtream_clave', clave);
+  }
+
+  KeyEventResult _manejarFlechas(
+    FocusNode node,
+    KeyEvent event, {
+    FocusNode? arriba,
+    FocusNode? abajo,
+  }) {
+    if (event is KeyDownEvent) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown && abajo != null) {
+        FocusScope.of(context).requestFocus(abajo);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp && arriba != null) {
+        FocusScope.of(context).requestFocus(arriba);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
 
   Future<void> _conectarXtream() async {
     var servidor = _servidorController.text.trim();
@@ -170,6 +225,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
         setState(() => _error =
             'No se encontró contenido. Revisa el servidor, usuario o contraseña.');
       } else {
+        await _guardarCredenciales(servidor, usuario, clave);
         if (!mounted) return;
         Navigator.push(
           context,
@@ -211,7 +267,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF7C4DFF), width: 1.5),
+        borderSide: const BorderSide(color: Color(0xFF7C4DFF), width: 2.5),
       ),
     );
   }
@@ -221,6 +277,10 @@ class _PantallaInicioState extends State<PantallaInicio> {
     _servidorController.dispose();
     _usuarioController.dispose();
     _claveController.dispose();
+    _servidorFocus.dispose();
+    _usuarioFocus.dispose();
+    _claveFocus.dispose();
+    _entrarFocus.dispose();
     super.dispose();
   }
 
@@ -247,39 +307,77 @@ class _PantallaInicioState extends State<PantallaInicio> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 28),
-                  TextField(
-                    controller: _servidorController,
-                    keyboardType: TextInputType.url,
-                    decoration: _estiloCampo(
-                      label: 'URL del servidor',
-                      icono: Icons.dns_rounded,
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      abajo: _usuarioFocus,
+                    ),
+                    child: TextField(
+                      controller: _servidorController,
+                      focusNode: _servidorFocus,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_usuarioFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'URL del servidor',
+                        icono: Icons.dns_rounded,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
-                    controller: _usuarioController,
-                    decoration: _estiloCampo(
-                      label: 'Usuario',
-                      icono: Icons.person_rounded,
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _servidorFocus,
+                      abajo: _claveFocus,
+                    ),
+                    child: TextField(
+                      controller: _usuarioController,
+                      focusNode: _usuarioFocus,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_claveFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'Usuario',
+                        icono: Icons.person_rounded,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TextField(
-                    controller: _claveController,
-                    obscureText: _ocultarClave,
-                    decoration: _estiloCampo(
-                      label: 'Contraseña',
-                      icono: Icons.lock_rounded,
-                      suffix: IconButton(
-                        icon: Icon(
-                          _ocultarClave
-                              ? Icons.visibility_rounded
-                              : Icons.visibility_off_rounded,
-                          color: Colors.white54,
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _usuarioFocus,
+                      abajo: _entrarFocus,
+                    ),
+                    child: TextField(
+                      controller: _claveController,
+                      focusNode: _claveFocus,
+                      obscureText: _ocultarClave,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_entrarFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'Contraseña',
+                        icono: Icons.lock_rounded,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _ocultarClave
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                            color: Colors.white54,
+                          ),
+                          onPressed: () {
+                            setState(() => _ocultarClave = !_ocultarClave);
+                          },
                         ),
-                        onPressed: () {
-                          setState(() => _ocultarClave = !_ocultarClave);
-                        },
                       ),
                     ),
                   ),
@@ -299,29 +397,54 @@ class _PantallaInicioState extends State<PantallaInicio> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: _cargando
-                        ? const Center(child: CircularProgressIndicator())
-                        : FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF7C4DFF),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _claveFocus,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: _cargando
+                          ? const Center(child: CircularProgressIndicator())
+                          : FilledButton(
+                              focusNode: _entrarFocus,
+                              style: ButtonStyle(
+                                backgroundColor:
+                                    WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.focused)) {
+                                    return const Color(0xFF9C7AFF);
+                                  }
+                                  return const Color(0xFF7C4DFF);
+                                }),
+                                foregroundColor:
+                                    WidgetStateProperty.all(Colors.white),
+                                side:
+                                    WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.focused)) {
+                                    return const BorderSide(
+                                        color: Colors.white, width: 2.5);
+                                  }
+                                  return BorderSide.none;
+                                }),
+                                shape: WidgetStateProperty.all(
+                                  RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                              onPressed: _conectarXtream,
+                              child: const Text(
+                                'ENTRAR',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.1,
+                                ),
                               ),
                             ),
-                            onPressed: _conectarXtream,
-                            child: const Text(
-                              'ENTRAR',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ),
+                    ),
                   ),
                 ],
               ),
@@ -365,6 +488,19 @@ class _PantallaContenidoState extends State<PantallaContenido> {
   void dispose() {
     _busquedaController.dispose();
     super.dispose();
+  }
+
+  Future<void> _cerrarSesion() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('xtream_servidor');
+    await prefs.remove('xtream_usuario');
+    await prefs.remove('xtream_clave');
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const PantallaInicio()),
+      (route) => false,
+    );
   }
 
   @override
@@ -500,6 +636,11 @@ class _PantallaContenidoState extends State<PantallaContenido> {
                 _buscando = !_buscando;
               });
             },
+          ),
+          IconButton(
+            tooltip: 'Cerrar sesión y borrar datos',
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: _cerrarSesion,
           ),
         ],
       ),
