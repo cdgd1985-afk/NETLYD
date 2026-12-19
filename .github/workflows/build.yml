@@ -46,7 +46,47 @@ jobs:
       - name: Habilitar Internet y HTTP en Android
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
-          fi
-          if !
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:usesCleartextTraffic="true"|' "$MANIFEST"
+
+      - name: Habilitar soporte Android TV
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<application|<uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <application|' "$MANIFEST"
+          sed -i 's|android.intent.category.LAUNCHER" />|android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />|' "$MANIFEST"
+
+      - name: Configurar mirror de Maven (evitar error 429)
+        run: |
+          mkdir -p ~/.gradle
+          cat << 'EOF' > ~/.gradle/init.gradle
+          allprojects {
+            repositories {
+              all { ArtifactRepository repo ->
+                if (repo instanceof MavenArtifactRepository) {
+                  def url = repo.url.toString()
+                  if (url.startsWith('https://repo.maven.apache.org/maven2')) {
+                    repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                  }
+                }
+              }
+            }
+          }
+          EOF
+
+      - name: Cache de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Run flutter build apk --release
+        run: flutter build apk --release
+
+      - name: Run actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-m3u-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
