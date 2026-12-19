@@ -51,8 +51,8 @@ jobs:
       - name: Habilitar soporte Android TV
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's|<application|<uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <application|' "$MANIFEST"
-          sed -i 's|android.intent.category.LAUNCHER" />|android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />|' "$MANIFEST"
+          sed -i 's|<application|<uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <application android:banner="@mipmap/ic_launcher"|' "$MANIFEST"
+          sed -i 's|android.intent.category.LAUNCHER"[^/]*/>|android.intent.category.LAUNCHER"/>\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' "$MANIFEST"
 
       - name: Configurar mirror de Maven (evitar error 429)
         run: |
