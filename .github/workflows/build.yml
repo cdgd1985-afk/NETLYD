@@ -37,7 +37,16 @@ jobs:
       - name: Actualizar version de Kotlin
         run: |
           if [ -f android/settings.gradle ]; then
-            sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "1.9.22"/g' android/settings.gradle
+            sed -i 's/1\.7\.10/1.9.22/g; s/1\.8\.[0-9]*/1.9.22/g; s/1\.9\.0/1.9.22/g' android/settings.gradle
           fi
           if [ -f android/build.gradle ]; then
-            sed -i "s/ext.kotlin_version = '[^']*
+            sed -i 's/1\.7\.10/1.9.22/g; s/1\.8\.[0-9]*/1.9.22/g; s/1\.9\.0/1.9.22/g' android/build.gradle
+          fi
+
+      - name: Habilitar Internet y HTTP en Android
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+          if !
