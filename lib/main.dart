@@ -503,6 +503,52 @@ class _PantallaContenidoState extends State<PantallaContenido> {
     );
   }
 
+  Widget _botonPestana(String texto, IconData icono, int indice) {
+    final activo = _indiceTab == indice;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: FilledButton.icon(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.focused)) {
+                return const Color(0xFF9C7AFF);
+              }
+              return activo
+                  ? const Color(0xFF7C4DFF)
+                  : const Color(0xFF181824);
+            }),
+            foregroundColor: WidgetStateProperty.all(Colors.white),
+            side: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.focused)) {
+                return const BorderSide(color: Colors.white, width: 2.5);
+              }
+              return BorderSide(
+                color: activo
+                    ? const Color(0xFF7C4DFF)
+                    : Colors.white.withOpacity(0.08),
+              );
+            }),
+            padding: WidgetStateProperty.all(
+              const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            ),
+            shape: WidgetStateProperty.all(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          onPressed: () => setState(() => _indiceTab = indice),
+          icon: Icon(icono, size: 18),
+          label: Text(
+            texto,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _textoBusqueda.toLowerCase();
@@ -516,12 +562,6 @@ class _PantallaContenidoState extends State<PantallaContenido> {
     final seriesFiltradas = widget.series
         .where((s) => s.nombre.toLowerCase().contains(query))
         .toList();
-
-    final titulos = [
-      'Canales en vivo (${canalesFiltrados.length})',
-      'Películas (${peliculasFiltradas.length})',
-      'Series (${seriesFiltradas.length})',
-    ];
 
     Widget cuerpo;
     if (_indiceTab == 0) {
@@ -617,9 +657,9 @@ class _PantallaContenidoState extends State<PantallaContenido> {
                 ),
                 style: const TextStyle(color: Colors.white),
               )
-            : Text(
-                titulos[_indiceTab],
-                style: const TextStyle(
+            : const Text(
+                'NETLYD IPTV',
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
@@ -644,30 +684,31 @@ class _PantallaContenidoState extends State<PantallaContenido> {
           ),
         ],
       ),
-      body: cuerpo,
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF14141F),
-        indicatorColor: const Color(0xFF7C4DFF).withOpacity(0.28),
-        selectedIndex: _indiceTab,
-        onDestinationSelected: (nuevo) {
-          setState(() => _indiceTab = nuevo);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.live_tv_outlined),
-            selectedIcon: Icon(Icons.live_tv_rounded),
-            label: 'Canales',
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+            child: Row(
+              children: [
+                _botonPestana(
+                  'Canales (${canalesFiltrados.length})',
+                  Icons.live_tv_rounded,
+                  0,
+                ),
+                _botonPestana(
+                  'Películas (${peliculasFiltradas.length})',
+                  Icons.movie_rounded,
+                  1,
+                ),
+                _botonPestana(
+                  'Series (${seriesFiltradas.length})',
+                  Icons.video_library_rounded,
+                  2,
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.movie_outlined),
-            selectedIcon: Icon(Icons.movie_rounded),
-            label: 'Películas',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.video_library_outlined),
-            selectedIcon: Icon(Icons.video_library_rounded),
-            label: 'Series',
-          ),
+          Expanded(child: cuerpo),
         ],
       ),
     );
