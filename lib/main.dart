@@ -248,7 +248,7 @@ class _PantallaBienvenidaState extends State<PantallaBienvenida>
                           ),
                           const SizedBox(height: 18),
 
-                          // Etiqueta "Creado por Carlos García" con borde tricolor
+                          // Etiqueta "Created by CG" con borde tricolor
                           Container(
                             padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
@@ -267,7 +267,7 @@ class _PantallaBienvenidaState extends State<PantallaBienvenida>
                                 borderRadius: BorderRadius.circular(22),
                               ),
                               child: const Text(
-                                'Creado por Carlos García 🇨🇴',
+                                'Created by CG',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
@@ -376,12 +376,11 @@ class PantallaInicio extends StatefulWidget {
 }
 
 class _PantallaInicioState extends State<PantallaInicio> {
-  // Cambia el puerto si tu servidor usa otro:
   final TextEditingController _servidorController = TextEditingController(
     text: 'http://redworld.pro:8880',
   );
   final TextEditingController _usuarioController = TextEditingController(
-    text: 'netlyd',
+    text: 'netlyd2027',
   );
   final TextEditingController _claveController = TextEditingController();
 
@@ -563,4 +562,222 @@ class _PantallaInicioState extends State<PantallaInicio> {
         );
       }
     } catch (e) {
-      setState
+      setState(() => _error = 'Error al conectar con el panel: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _cargando = false);
+      }
+    }
+  }
+
+  InputDecoration _estiloCampo({
+    required String label,
+    required IconData icono,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icono, color: Colors.white54),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: const Color(0xFF181824),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFF7C4DFF), width: 2.5),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _servidorController.dispose();
+    _usuarioController.dispose();
+    _claveController.dispose();
+    _servidorFocus.dispose();
+    _usuarioFocus.dispose();
+    _claveFocus.dispose();
+    _entrarFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Image.asset(
+                    'logo.png',
+                    height: 150,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Inicia sesión para ver TV, películas y series',
+                    style: TextStyle(color: Colors.white60, fontSize: 14),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      abajo: _usuarioFocus,
+                    ),
+                    child: TextField(
+                      controller: _servidorController,
+                      focusNode: _servidorFocus,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_usuarioFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'URL del servidor',
+                        icono: Icons.dns_rounded,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _servidorFocus,
+                      abajo: _claveFocus,
+                    ),
+                    child: TextField(
+                      controller: _usuarioController,
+                      focusNode: _usuarioFocus,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_claveFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'Usuario',
+                        icono: Icons.person_rounded,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _usuarioFocus,
+                      abajo: _entrarFocus,
+                    ),
+                    child: TextField(
+                      controller: _claveController,
+                      focusNode: _claveFocus,
+                      obscureText: _ocultarClave,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_entrarFocus);
+                      },
+                      decoration: _estiloCampo(
+                        label: 'Contraseña',
+                        icono: Icons.lock_rounded,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _ocultarClave
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                            color: Colors.white54,
+                          ),
+                          onPressed: () {
+                            setState(() => _ocultarClave = !_ocultarClave);
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (_error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.redAccent),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  Focus(
+                    onKeyEvent: (node, event) => _manejarFlechas(
+                      node,
+                      event,
+                      arriba: _claveFocus,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: _cargando
+                          ? const Center(child: CircularProgressIndicator())
+                          : FilledButton(
+                              focusNode: _entrarFocus,
+                              style: ButtonStyle(
+                                backgroundColor:
+                                    WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.focused)) {
+                                    return const Color(0xFF9C7AFF);
+                                  }
+                                  return const Color(0xFF7C4DFF);
+                                }),
+                                foregroundColor:
+                                    WidgetStateProperty.all(Colors.white),
+                                side:
+                                    WidgetStateProperty.resolveWith((states) {
+                                  if (states.contains(WidgetState.focused)) {
+                                    return const BorderSide(
+                                        color: Colors.white, width: 2.5);
+                                  }
+                                  return BorderSide.none;
+                                }),
+                                shape: WidgetStateProperty.all(
+                                  RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                              onPressed: _conectarXtream,
+                              child: const Text(
+                                'ENTRAR',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PantallaContenido extends StatefulWidget {
+  final String servidor;
+  final String usuario;
+  final String clave;
+  final List<ElementoStream
