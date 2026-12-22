@@ -229,7 +229,7 @@ class PantallaInicio extends StatefulWidget {
 class _PantallaInicioState extends State<PantallaInicio> {
   // Cambia esta URL por la de tu servidor real:
   final TextEditingController _servidorController = TextEditingController(
-    text: 'http://redworld.pro:8080',
+    text: 'http://redworld.pro:8880',
   );
   final TextEditingController _usuarioController = TextEditingController();
   final TextEditingController _claveController = TextEditingController();
